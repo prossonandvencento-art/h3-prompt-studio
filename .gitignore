@@ -1,0 +1,28 @@
+# secrets & local state
+key.txt
+rh_key.txt
+config.json
+selftest.json
+trace.log
+error.log
+
+# generated output
+输出/
+prompt_out_*.txt
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+buildenv/
+
+# packaging
+build/
+dist/
+*.spec
+
+# os
+Thumbs.db
+desktop.ini
+.DS_Store

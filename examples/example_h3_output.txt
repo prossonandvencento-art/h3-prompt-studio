@@ -1,0 +1,23 @@
+subject_definitions:
+<Subject 1> is person, a young woman wearing a traditional Tibetan robe.
+<Subject 2> is scene, a small wooden teahouse perched on a snowy mountain peak with wooden window lattice.
+<Subject 3> is object, a copper teapot.
+<Subject 4> is object, a coarse pottery bowl.
+<Subject 5> is object/scene element, seated guests at a wooden table and distant prayer flags against snow mountains.
+summary:
+[reference generation] Create a 15-second video showing the quiet dawn interior of a mountain teahouse with rising tea smoke, a young woman in a Tibetan robe pouring tea for guests, and a steaming close-up of tea filling a pottery bowl against blurred snowy peaks and prayer flags.
+retention_analysis:
+<Subject 1> (appears in [Shot 2], [Shot 3]): fully_preserved - retain youthful face, traditional Tibetan robe details and folds, posture while carrying and pouring.
+<Subject 2> (appears in [Shot 1], [Shot 2]): fully_preserved - retain wooden structure, window lattice pattern, morning light quality and snowy mountain view through windows.
+<Subject 3> (appears in [Shot 2], [Shot 3]): fully_preserved - retain copper teapot shape, reflective surface and pouring spout action.
+<Subject 4> (appears in [Shot 3]): fully_preserved - retain coarse pottery texture and bowl form as it fills.
+<Subject 5> (appears in [Shot 1], [Shot 2], [Shot 3]): partially_preserved - retain wooden table with seated guests in mid shots and soft prayer flags with snow mountains in backgrounds.
+detailed_description:
+Photorealistic cinematic style with soft golden morning sunlight filtering through wood, cool blue-white snow palette contrasted by warm amber tea tones, rich wood browns and fabric colors, fine textures of grain, steam particles and cloth.
+[Shot1] A wide establishing shot shows the empty interior of the small wooden teahouse atop the snowy mountain. Soft morning sunlight streams through the wooden window lattice casting patterned shadows across the space while delicate tea smoke curls and rises lazily in the air; outside the windows stretch continuous snow-capped mountains. The camera is completely static. Gentle mountain wind and soft creaks of wood accompany the rising steam.
+[Shot2] At 00:04.000, cut to a frontal medium shot of <Subject 1> approaching while carrying <Subject 3>. She walks toward the wooden table where guests sit and begins pouring tea from the copper teapot into cups. The camera slowly pans to the right following her motion. Soft footsteps on wood and the start of liquid pouring are heard.
+[Shot3] At 00:09.000, cut to a tight close-up of tea streaming from <Subject 3> into <Subject 4>, filling the coarse pottery bowl with vigorous rising steam. The background shows softly blurred snow mountains and colorful prayer flags under warm color tones. The camera is completely static. The final frame holds on the nearly full steaming bowl with thick vapor swirling against the out-of-focus peaks and flags.
+overall_soundscape:
+Soft whistling mountain wind, distant gentle flutter of prayer flags, quiet wooden creaks and floorboards, footsteps of the woman, metallic clink of the copper teapot, continuous liquid pouring and gentle steaming hiss, subdued warm room tone of the teahouse.
+non_diegetic_music:
+N/A
