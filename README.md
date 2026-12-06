@@ -6,6 +6,14 @@
 
 ![界面截图](docs/screenshot.png)
 
+## 下载
+
+| 方式 | 说明 |
+| --- | --- |
+| [**Releases 里下 exe**](https://github.com/prossonandvencento-art/h3-prompt-studio/releases/latest) | Windows 单文件，双击即用，不需要装 Python |
+| 源码运行 | 需要 Python 3.9+，`python rh_app.pyw` |
+
+
 ## 为什么会有这个东西
 
 ComfyUI 里那些带 `prompt_optimizer` 的 H3 节点，会在节点内部偷偷调一次大模型，把用户的描述改写成英文提示词。问题在于：**这次调用被写死了 60 秒超时**。
