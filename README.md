@@ -24,6 +24,7 @@ ComfyUI 里那些带 `prompt_optimizer` 的 H3 节点，会在节点内部偷偷
 
 ## 功能
 
+- 🖼 参考图上传，最多 6 张，缩略图排一排，按上传顺序自动映射成 `<Picture 1..N>`（需读图模型，见下方）
 - 🖱 图形界面，双击即用，不装 Python（用打包好的 exe 时）
 - 🇨🇳 中文进 → H3 六段式英文出，流式逐字显示
 - 🕒 顶部可选视频时长 5–15 秒，提示词里的镜头时间戳会自动按这个秒数排
@@ -108,6 +109,24 @@ run.bat --format plain         :: 换通用格式
 
 完整示例见 [examples/example_h3_output.txt](examples/example_h3_output.txt)，对应的中文输入见 [examples/prompt_in_teahouse.txt](examples/prompt_in_teahouse.txt)。
 
+## 参考图与「读图模型」
+
+点「＋ 添加参考图」可以一次选最多 6 张图（png/jpg/webp/bmp）。图片会在本地压到长边 1568px 再发出去，省 token；界面里排成一排显示缩略图，点一下缩略图就删掉。顺序就是 `<Picture 1>`、`<Picture 2>`……提示词里会据此写 `subject_definitions` 和 `retention_analysis`。
+
+**注意：不是所有模型都能读图。** 我用一张写着 `SECRET CODE 7391` 的红图实测过 RunningHub 这条线路（2026-12-06）：
+
+| 模型 | 读图 |
+| --- | --- |
+| `xai/grok-4.3` | ✅ |
+| `openai/gpt-5.4` / `gpt-5.4-mini` | ✅ |
+| `bytedance/doubao-seed-2.1-turbo` | ✅ |
+| `glm/glm-5.3-flash` | ✅ |
+| `xai/grok-4.5` | ❌ 会瞎编 |
+| `google/gemini-3.7-flash` / `gemini-3.5-flash` | ❌ |
+| `qwen/qwen3.8-flash-next` | ❌ |
+
+所以加了参考图时，程序会**自动把模型切到 `xai/grok-4.3`**（读图没问题、也够快）；不想要可以在下拉里手动换。纯文字任务继续用 grok-4.5 没问题。
+
 ## 常见问题
 
 **Q：还是报 504？**
@@ -144,7 +163,8 @@ h3-prompt-studio/
 ## Roadmap
 
 - [ ] 历史记录列表（回看/复用旧结果）
-- [ ] 参考图/音频拖拽自动编号
+- [x] 参考图上传（最多 6 张，自动映射 `<Picture N>`）
+- [ ] 参考图拖拽进来、音频参考
 - [ ] 场景模板（雪山、茶馆、市井…）
 - [ ] 批量生成
 

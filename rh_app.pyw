@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""H3 Prompt Studio · 桌面版（把中文想法变成 MiniMax H3 六段式英文提示词）
+"""RunningHub 提示词工具 · 桌面版（个人使用）
 
 中文描述 -> H3 六段式英文视频提示词。直连 llm.runninghub.ai，没有 60 秒节点超时。
 打包：PyInstaller --onefile --windowed
 """
+import base64
 import ctypes
+import io
 import json
 import os
 import queue
@@ -18,9 +20,20 @@ import urllib.request
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-APP_NAME = "H3 Prompt Studio"
-VERSION = "1.0"
+APP_NAME = "RunningHub 提示词工具"
+VERSION = "1.1"
 CONFIG_NAME = "config.json"
+try:
+    from PIL import Image, ImageTk
+    PIL_OK = True
+except Exception:
+    Image = None
+    ImageTk = None
+    PIL_OK = False
+
+IMAGE_MAX_EDGE = 1568      # 送模型前把图片长边压到这个尺寸，省 token 又不糊
+IMAGE_MAX_COUNT = 6        # 参考图上限 6 张，缩略图排成一排
+THUMB = 56                 # 缩略图边长
 KEY_NAME = "key.txt"
 OUT_DIR_NAME = "输出"
 
@@ -44,8 +57,17 @@ except Exception as exc:  # pragma: no cover - 打包缺文件时给个明确提
     _core_err = exc
 
 FORMATS = {"h3": "H3 六段式", "plain": "普通英文"}
-MODEL_CHOICES = ["xai/grok-4.5", "xai/grok-4.3", "google/gemini-3.7-flash",
-                 "openai/gpt-5.4-mini", "deepseek/deepseek-v4.1-flash"]
+MODEL_CHOICES = ["xai/grok-4.5", "xai/grok-4.3", "openai/gpt-5.4-mini",
+                 "openai/gpt-5.4", "glm/glm-5.3-flash",
+                 "bytedance/doubao-seed-2.1-turbo",
+                 "google/gemini-3.7-flash", "deepseek/deepseek-v4.1-flash"]
+
+# 我用「图里写着 SECRET CODE 7391 的红图」实测过的读图名单（2026-12-06）：
+# 能读：grok-4.3 / gpt-5.4 / gpt-5.4-mini / doubao-seed-2.1-turbo / glm-5.3-flash
+# 读不了（返回瞎编）：grok-4.5 / gemini-3.7-flash / gemini-3.5-flash / qwen3.8-flash
+VISION_MODELS = {"xai/grok-4.3", "openai/gpt-5.4", "openai/gpt-5.4-mini",
+                 "bytedance/doubao-seed-2.1-turbo", "glm/glm-5.3-flash"}
+VISION_FALLBACK = "xai/grok-4.3"
 
 MIN_SECONDS = 5
 MAX_SECONDS = 15
@@ -106,7 +128,8 @@ def load_key() -> str:
     home = os.path.expanduser("~")
     cands = [KEY_PATH,
              os.path.join(os.path.dirname(HERE), "rh_key.txt"),
-             os.path.join(os.environ.get("APPDATA", home), "H3PromptStudio", KEY_NAME)]
+             os.path.join(os.environ.get("APPDATA", home), "RunningHubPromptTool", KEY_NAME),
+             os.path.join(home, "Desktop", "RunningHub提示词工具", KEY_NAME)]
     for p in cands:
         try:
             with open(p, encoding="utf-8-sig") as f:
@@ -128,14 +151,23 @@ class ApiError(Exception):
     pass
 
 
-def stream_chat(cfg: dict, key: str, prompt: str, fmt: str, on_chunk) -> str:
+def stream_chat(cfg: dict, key: str, prompt: str, fmt: str, on_chunk,
+                images=None) -> str:
     if core is None:
         raise ApiError("缺少 rh_prompt.py，请把工具文件夹完整拷贝再运行。")
     sys_txt = core.read_optional(core.SYSTEM_FILE) or core.FORMATS.get(fmt) or core.FORMATS["h3"]
+    if images:
+        # OpenAI 视觉格式：文本 + 若干 image_url（data:base64）
+        user_content = [{"type": "text", "text": prompt}]
+        for mime, b64 in images:
+            user_content.append({"type": "image_url",
+                                 "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}})
+    else:
+        user_content = prompt
     body = {
         "model": cfg["model"],
         "messages": [{"role": "system", "content": sys_txt},
-                     {"role": "user", "content": prompt}],
+                     {"role": "user", "content": user_content}],
         "max_tokens": int(cfg["max_tokens"]),
         "temperature": float(cfg["temperature"]),
         "stream": True,
@@ -204,6 +236,7 @@ class App:
         self.busy = False
         self.t0 = 0.0
         self.result_text = ""
+        self.images = []          # [{"name","b64","mime","size"}]
 
         root.title("%s v%s" % (APP_NAME, VERSION))
         root.configure(bg=COL["bg"])
@@ -292,6 +325,20 @@ class App:
         tk.Label(top, text="① 你的中文描述（多段场景 / 台词 / 参考图说明都可以写）",
                  bg=COL["panel"], fg=COL["muted"], font=FONT_S, anchor="w").pack(
             fill="x", padx=10, pady=(8, 4))
+        # 参考图区：先于文本框 pack 到 top 底部，否则会被 expand 的文本框吞掉空间
+        self.thumbs = tk.Frame(top, bg=COL["panel"])
+        self.thumbs.pack(side="bottom", fill="x", padx=10, pady=(2, 6))
+        imgrow = tk.Frame(top, bg=COL["panel"])
+        imgrow.pack(side="bottom", fill="x", padx=10, pady=(0, 2))
+        self.btn_img = tk.Button(imgrow, text="＋ 添加参考图", command=self.add_images,
+                                 bg=COL["panel2"], fg=COL["text"], font=FONT_S,
+                                 relief="flat", bd=0, padx=10, pady=3,
+                                 activebackground=COL["accent_dim"], activeforeground="#fff",
+                                 cursor="hand2")
+        self.btn_img.pack(side="left")
+        self.img_hint = tk.Label(imgrow, text="", bg=COL["panel"], fg=COL["muted"], font=FONT_S)
+        self.img_hint.pack(side="left", padx=(10, 0))
+
         self.inp = tk.Text(top, wrap="word", bg=COL["panel"], fg=COL["text"],
                            insertbackground=COL["accent"], font=FONT, relief="flat",
                            padx=10, pady=8, undo=True)
@@ -356,6 +403,94 @@ class App:
         else:
             self.key_state.config(text="未设 key", fg=COL["warn"])
 
+    # ---------- 参考图
+    def _ingest_image(self, path):
+        if not PIL_OK or len(self.images) >= IMAGE_MAX_COUNT:
+            return False
+        try:
+            im = Image.open(path).convert("RGB")
+            im.thumbnail((IMAGE_MAX_EDGE, IMAGE_MAX_EDGE))
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=88, optimize=True)
+            self.images.append({
+                "name": os.path.basename(path),
+                "b64": base64.b64encode(buf.getvalue()).decode("ascii"),
+                "mime": "image/jpeg",
+                "size": im.size,
+            })
+            return True
+        except Exception as exc:
+            try:
+                messagebox.showwarning(APP_NAME, "这张读不了：%s\n%s"
+                                       % (os.path.basename(path), exc), parent=self.root)
+            except Exception:
+                pass
+            return False
+
+    def add_images(self):
+        if self.busy:
+            return
+        if not PIL_OK:
+            messagebox.showerror(APP_NAME, "缺少 Pillow 组件，没法处理图片。", parent=self.root)
+            return
+        paths = filedialog.askopenfilenames(
+            parent=self.root, title="选择参考图（可多选，最多 %d 张）" % IMAGE_MAX_COUNT,
+            filetypes=[("图片", "*.png *.jpg *.jpeg *.webp *.bmp"), ("所有文件", "*.*")])
+        if not paths:
+            return
+        skipped = 0
+        for p in paths:
+            if len(self.images) >= IMAGE_MAX_COUNT:
+                skipped += 1
+                continue
+            self._ingest_image(p)
+        self._render_images()
+        if skipped:
+            self._set_status("最多 %d 张，多出来的 %d 张没加" % (IMAGE_MAX_COUNT, skipped), COL["warn"])
+        if self.images and self.model_var.get().strip() not in VISION_MODELS:
+            self.model_var.set(VISION_FALLBACK)
+            self.cfg["model"] = VISION_FALLBACK
+            save_config(self.cfg)
+            self._set_status("加了参考图 → 模型自动切到 %s（当前模型这条线路不读图）"
+                             % VISION_FALLBACK, COL["warn"])
+
+    def remove_image(self, idx):
+        if 0 <= idx < len(self.images):
+            self.images.pop(idx)
+            self._render_images()
+
+    def _render_images(self):
+        for child in self.thumbs.winfo_children():
+            child.destroy()
+        for i, item in enumerate(self.images):
+            photo = None
+            try:
+                im = Image.open(io.BytesIO(base64.b64decode(item["b64"])))
+                im.thumbnail((THUMB, THUMB))
+                photo = ImageTk.PhotoImage(im)
+            except Exception:
+                pass
+            box = tk.Frame(self.thumbs, bg=COL["panel"])
+            box.pack(side="left", padx=(0, 8))
+            btn = tk.Button(box, command=lambda i=i: self.remove_image(i),
+                            bg=COL["panel2"], relief="flat", bd=0, padx=2, pady=2,
+                            activebackground=COL["accent_dim"], cursor="hand2")
+            if photo is not None:
+                btn.config(image=photo)
+                btn.image = photo
+            else:
+                btn.config(text="?", width=4, height=2)
+            btn.pack()
+            tk.Label(box, text="%d" % (i + 1), bg=COL["panel"], fg=COL["accent"],
+                     font=FONT_S).pack()
+        if self.images:
+            self.img_hint.config(text="已加 %d/%d 张 · 点图删除 · 顺序即 <Picture 1..%d>"
+                                 % (len(self.images), IMAGE_MAX_COUNT, len(self.images)),
+                                 fg=COL["ok"])
+        else:
+            self.img_hint.config(text="未加参考图（可选，最多 %d 张，排一排）" % IMAGE_MAX_COUNT,
+                                 fg=COL["muted"])
+
     def _set_status(self, text, color=None):
         self.status.config(text=text, fg=color or COL["muted"])
 
@@ -399,14 +534,19 @@ class App:
         if self.busy:
             return
         text = self.inp.get("1.0", "end").strip()
-        if not text:
-            messagebox.showinfo(APP_NAME, "先在①里写点中文描述。", parent=self.root)
+        imgs = [(it["mime"], it["b64"]) for it in self.images]
+        if not text and not imgs:
+            messagebox.showinfo(APP_NAME, "先在①里写点中文描述，或者加参考图。", parent=self.root)
             return
         if not self.key:
             self.open_settings()
             if not self.key:
                 return
         self.cfg["model"] = self.model_var.get().strip() or DEFAULTS["model"]
+        if imgs and self.cfg["model"] not in VISION_MODELS:
+            self.cfg["model"] = VISION_FALLBACK
+            self.model_var.set(VISION_FALLBACK)
+            self._set_status("有参考图 → 已切到 %s（当前模型不读图）" % VISION_FALLBACK, COL["warn"])
         sec = self._read_seconds()
         self.cfg["seconds"] = sec
         save_config(self.cfg)
@@ -416,14 +556,15 @@ class App:
         self.out.delete("1.0", "end")
         self.btn_go.config(state="disabled", bg=COL["accent_dim"])
         self.btn_run.config(state="disabled", bg=COL["accent_dim"])
-        self._set_status("生成中…（%d 秒版）" % sec)
+        self._set_status("生成中…（%d 秒版 · %d 张参考图）" % (sec, len(imgs)))
         threading.Thread(target=self._ticker, daemon=True).start()
-        threading.Thread(target=self._worker, args=(text, self.cfg["format"], sec),
+        threading.Thread(target=self._worker, args=(text, self.cfg["format"], sec, imgs),
                          daemon=True).start()
 
-    def _worker(self, text, fmt, sec):
+    def _worker(self, text, fmt, sec, imgs):
         try:
-            result = stream_chat(self.cfg, self.key, apply_duration(text, sec), fmt, self._chunk)
+            result = stream_chat(self.cfg, self.key, apply_duration(text, sec), fmt,
+                                 self._chunk, images=imgs)
             os.makedirs(OUT_DIR, exist_ok=True)
             name = "prompt_%s.txt" % time.strftime("%Y%m%d_%H%M%S")
             path = os.path.join(OUT_DIR, name)
@@ -550,6 +691,8 @@ def selftest() -> int:
         "duration_note_ok": ("00:12.000" in sample and "12 秒" in sample),
         "run_button": str(app.btn_run.cget("text")),
         "run_button_mapped": bool(app.btn_run.winfo_ismapped()),
+        "pillow": PIL_OK,
+        "max_images": IMAGE_MAX_COUNT,
         "widgets": str(len(root.winfo_children())) + " top-level frames",
     }
     trace("selftest: dict ok")
@@ -580,7 +723,18 @@ def main() -> int:
         pass
     try:
         root = tk.Tk()
-        App(root)
+        app = App(root)
+        # 调试/截图用：--images a.jpg;b.jpg 预加载参考图
+        for tok in sys.argv:
+            if tok.startswith("--images="):
+                for one in tok.split("=", 1)[1].split(";"):
+                    if one.strip():
+                        app._ingest_image(one.strip())
+        app._render_images()
+        if app.images and app.model_var.get().strip() not in VISION_MODELS:
+            app.model_var.set(VISION_FALLBACK)
+            app.cfg["model"] = VISION_FALLBACK
+            save_config(app.cfg)
         root.mainloop()
     except Exception:
         import traceback
