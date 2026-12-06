@@ -76,6 +76,25 @@ run.bat --format plain         :: 换通用格式
 
 > `key.txt` 已在 `.gitignore` 里，不会被提交。
 
+### 换成别的 API（不止 RunningHub）
+
+接口只要是 OpenAI 兼容的 `/chat/completions` 就能用，在「设置」里改 `base`、`model`、key 三项即可：
+
+| 服务 | base | 模型举例 |
+| --- | --- | --- |
+| RunningHub（默认） | `https://llm.runninghub.ai/v1` | `xai/grok-4.5` |
+| OpenAI 官方 | `https://api.openai.com/v1` | `gpt-5.4`、`gpt-5.4-mini` |
+| xAI 官方 | `https://api.x.ai/v1` | `grok-4.5` |
+| DeepSeek 官方 | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| 本地 Ollama | `http://localhost:11434/v1` | `qwen3:8b`（key 随便填） |
+| 本地 LM Studio | `http://localhost:1234/v1` | 当前加载的模型名 |
+
+注意三点：
+
+- `base` 末尾要带 `/v1`，程序会自己拼 `/chat/completions`
+- 换服务商要同时换 `key.txt` 里的 key（目前只存一份；想做「多套配置一键切换」可以提 Issue）
+- Anthropic Claude 官方接口不是 OpenAI 格式，需要走中转/兼容网关
+
 ## 输出的六段格式
 
 | 段落 | 内容 |
