@@ -21,7 +21,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "RunningHub 提示词工具"
-VERSION = "1.1"
+VERSION = "1.1.1"
 CONFIG_NAME = "config.json"
 try:
     from PIL import Image, ImageTk
@@ -57,17 +57,21 @@ except Exception as exc:  # pragma: no cover - 打包缺文件时给个明确提
     _core_err = exc
 
 FORMATS = {"h3": "H3 六段式", "plain": "普通英文"}
-MODEL_CHOICES = ["xai/grok-4.5", "xai/grok-4.3", "openai/gpt-5.4-mini",
-                 "openai/gpt-5.4", "glm/glm-5.3-flash",
+MODEL_CHOICES = ["xai/grok-4.7", "xai/grok-4.6", "xai/grok-4.5", "xai/grok-4.3",
+                 "openai/gpt-5.4", "openai/gpt-5.4-mini", "glm/glm-5.3-flash",
                  "bytedance/doubao-seed-2.1-turbo",
                  "google/gemini-3.7-flash", "deepseek/deepseek-v4.1-flash"]
 
-# 我用「图里写着 SECRET CODE 7391 的红图」实测过的读图名单（2026-12-06）：
-# 能读：grok-4.3 / gpt-5.4 / gpt-5.4-mini / doubao-seed-2.1-turbo / glm-5.3-flash
-# 读不了（返回瞎编）：grok-4.5 / gemini-3.7-flash / gemini-3.5-flash / qwen3.8-flash
-VISION_MODELS = {"xai/grok-4.3", "openai/gpt-5.4", "openai/gpt-5.4-mini",
+# 读图名单实测（2026-12-06，图里写 SECRET CODE 7391 的红图）：
+# 能读：grok-4.7 / grok-4.6 / grok-4.3 / gpt-5.4 / gpt-5.4-mini /
+#       doubao-seed-2.1-turbo / glm-5.3-flash
+# 读不了：grok-4.5（图确实传进去了 +311 token，但它外层套了约 3000 token 的
+#         验证码/审核式系统提示，会把图当点选验证码乱答，或判为有害内容拒答）
+#         gemini-3.7-flash / gemini-3.5-flash / qwen3.8-flash（返回瞎编）
+VISION_MODELS = {"xai/grok-4.7", "xai/grok-4.6", "xai/grok-4.3",
+                 "openai/gpt-5.4", "openai/gpt-5.4-mini",
                  "bytedance/doubao-seed-2.1-turbo", "glm/glm-5.3-flash"}
-VISION_FALLBACK = "xai/grok-4.3"
+VISION_FALLBACK = "xai/grok-4.7"
 
 MIN_SECONDS = 5
 MAX_SECONDS = 15

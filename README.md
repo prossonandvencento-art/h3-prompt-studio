@@ -115,17 +115,21 @@ run.bat --format plain         :: 换通用格式
 
 **注意：不是所有模型都能读图。** 我用一张写着 `SECRET CODE 7391` 的红图实测过 RunningHub 这条线路（2026-12-06）：
 
-| 模型 | 读图 |
-| --- | --- |
-| `xai/grok-4.3` | ✅ |
-| `openai/gpt-5.4` / `gpt-5.4-mini` | ✅ |
-| `bytedance/doubao-seed-2.1-turbo` | ✅ |
-| `glm/glm-5.3-flash` | ✅ |
-| `xai/grok-4.5` | ❌ 会瞎编 |
-| `google/gemini-3.7-flash` / `gemini-3.5-flash` | ❌ |
-| `qwen/qwen3.8-flash-next` | ❌ |
+| 模型 | 读图 | 备注 |
+| --- | --- | --- |
+| `xai/grok-4.7` | ✅ | 读得准、推理强，改写一段 15 秒提示词约 35 秒 |
+| `xai/grok-4.6` | ✅ | 同上，稍快 |
+| `xai/grok-4.3` | ✅ | 最快（约 17 秒），性价比最好 |
+| `openai/gpt-5.4` / `gpt-5.4-mini` | ✅ | |
+| `bytedance/doubao-seed-2.1-turbo` | ✅ | 慢一些 |
+| `glm/glm-5.3-flash` | ✅ | |
+| `xai/grok-4.5` | ❌ | 图其实传进去了（prompt_tokens +311），但它这条路由外面套了约 3000 token 的验证码/审核式系统提示，会把图当成点选验证码乱答，或判为有害内容直接拒答 |
+| `google/gemini-3.7-flash` / `gemini-3.5-flash` | ❌ | 返回瞎编 |
+| `qwen/qwen3.8-flash-next` | ❌ | 返回瞎编 |
 
-所以加了参考图时，程序会**自动把模型切到 `xai/grok-4.3`**（读图没问题、也够快）；不想要可以在下拉里手动换。纯文字任务继续用 grok-4.5 没问题。
+判断方法很简单：同一句话发两次（纯文字 / 文字+图），看 `usage.prompt_tokens` 是否明显变大。图真送进去的话大概会多 300 token 左右；没变化就是被中间层丢了。
+
+所以加了参考图时，程序会**自动把模型切到 `xai/grok-4.7`**；想要快就手动切 `xai/grok-4.3`。纯文字任务继续用 grok-4.5 没问题（但注意它每次光外层就吃 3000 输入 token，纯写字用 4.3 其实更划算）。
 
 ## 常见问题
 
