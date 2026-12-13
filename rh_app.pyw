@@ -21,7 +21,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "RunningHub 提示词工具"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 CONFIG_NAME = "config.json"
 try:
     from PIL import Image, ImageTk
@@ -155,6 +155,30 @@ class ApiError(Exception):
     pass
 
 
+def _explain_http(code: int, raw: str) -> str:
+    """把网关的英文原始错误翻成能照着做的一句话。"""
+    hint = {
+        400: "请求参数被拒（可能是图片太大或格式不对）。",
+        401: "key 不对或已失效，去「设置」里换一个。",
+        403: "这个 key 没有该模型的权限，或所在地区受限。",
+        404: "接口地址或模型名写错了，检查「设置」里的 base 与自己填的模型。",
+        413: "内容太大（图片太多或太大），减少几张再试。",
+        429: "请求太频繁被限流，等 10 秒再点「运行」。",
+        500: "服务端内部错误，等几秒再试一次。",
+        502: "模型服务暂时不可用（网关上游失败）。等 20~30 秒再点「运行」，"
+             "或换 grok-4.3 / grok-4.6 / gpt-5.4-mini。",
+        503: "模型服务正忙或在维护。等一会儿，或换一个模型。",
+        504: "网关等待超时（通常被 60 秒左右的限制截断）。把描述缩短，"
+             "或换更快的 grok-4.3。",
+    }.get(code, "请求失败，稍后再试。")
+    tail = ""
+    if code in (400, 401, 403, 404, 413):
+        short = " ".join(raw.split())[:160]
+        if short:
+            tail = "\n\n原始信息：" + short
+    return "%s（HTTP %d）%s" % (hint, code, tail)
+
+
 def stream_chat(cfg: dict, key: str, prompt: str, fmt: str, on_chunk,
                 images=None) -> str:
     if core is None:
@@ -210,13 +234,13 @@ def stream_chat(cfg: dict, key: str, prompt: str, fmt: str, on_chunk,
                     on_chunk(piece)
             text = "".join(parts).strip()
             if not text:
-                raise ApiError("模型返回了空内容，请重试。")
+                raise ApiError("模型返回了空内容（多半是这个模型在这条线路上不稳），换个模型再试。")
             return text
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", "replace")[:200]
-            last = ApiError("HTTP %d：%s" % (exc.code, detail))
+            detail = exc.read().decode("utf-8", "replace")[:400]
+            last = ApiError(_explain_http(exc.code, detail))
             if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(2.0 * (attempt + 1))
                 continue
             raise last
         except ApiError:
@@ -521,7 +545,19 @@ class App:
                     self.btn_go.config(state="normal", bg=COL["accent"])
                     self.btn_run.config(state="normal", bg=COL["accent"])
                     self._set_status("失败：%s" % payload, COL["warn"])
-                    messagebox.showerror(APP_NAME, payload, parent=self.root)
+                    if "HTTP 502" in payload and str(self.cfg.get("model", "")).startswith("xai/"):
+                        # xAI 通道整体抖动时，给一次换模型重跑的机会，别让人干等
+                        if messagebox.askyesno(
+                                APP_NAME,
+                                payload + "\n\n是不是改用 openai/gpt-5.4-mini 立刻重跑一次？",
+                                parent=self.root):
+                            self.model_var.set("openai/gpt-5.4-mini")
+                            self.cfg["model"] = "openai/gpt-5.4-mini"
+                            save_config(self.cfg)
+                            self.generate()
+                            return
+                    else:
+                        messagebox.showerror(APP_NAME, payload, parent=self.root)
                 elif kind == "tick":
                     self._set_status("生成中… %.0fs（模型 4.5 较慢，别关窗口）" % payload)
         except queue.Empty:
